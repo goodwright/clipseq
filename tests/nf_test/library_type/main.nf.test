@@ -22,7 +22,7 @@ nextflow_pipeline {
 
             // Reads are trimmed to at least 18 nt and are all different
             def reads = new java.util.zip.GZIPInputStream(new FileInputStream("$outputDir/01_prealign/sequence_dedup/smarter_smrna_R1.seq.dedup.fastq.gz")).readLines().collate(4).collect { it[1] }
-            assert reads.size() == 378
+            assert reads.size() == 377
             assert reads.every { it.length() >= 18 }
             assert reads.toSet().size() == reads.size()
             assert !reads.any { it.contains("AGATCGGAAGAGC") }

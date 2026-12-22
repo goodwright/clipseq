@@ -53,11 +53,11 @@ To change, set `umi_separator`.
 
 Some CLIP libraries, such as many miCLIP datasets, are made with small RNA kits that have no UMIs. Set `library_type` to trim these reads correctly and to remove duplicates by read sequence:
 
-| `library_type`     | Read 1 structure                                  | Trim Galore! parameters                                | Read start                                                                            |
-| ------------------ | ------------------------------------------------- | ------------------------------------------------------ | ------------------------------------------------------------------------------------- |
-| `smarter_smrna`    | 3 template-switch bases, insert, poly(A), adapter | `--fastqc --length 18 -q 20 --clip_R1 3 -a AAAAAAAAAA` | cDNA end: a crosslink site, or the fragment end if reverse transcription read through |
-| `nebnext_smallrna` | insert, Illumina universal adapter                | `--fastqc --length 18 -q 20 --illumina`                | fragment end                                                                          |
-| `truseq_smallrna`  | insert, Illumina small RNA adapter                | `--fastqc --length 18 -q 20 --small_rna`               | fragment end                                                                          |
+| `library_type`     | Read 1 structure                                  | Trim Galore! parameters                                                         | Read start                                                                            |
+| ------------------ | ------------------------------------------------- | ------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `smarter_smrna`    | 3 template-switch bases, insert, poly(A), adapter | `--fastqc --length 18 -q 20 --clip_R1 3 -a " AAAAAAAAAA -a AGATCGGAAGAGC -n 2"` | cDNA end: a crosslink site, or the fragment end if reverse transcription read through |
+| `nebnext_smallrna` | insert, Illumina universal adapter                | `--fastqc --length 18 -q 20 --illumina`                                         | fragment end                                                                          |
+| `truseq_smallrna`  | insert, Illumina small RNA adapter                | `--fastqc --length 18 -q 20 --small_rna`                                        | fragment end                                                                          |
 
 Identical trimmed reads are collapsed into one before alignment, and the UMI deduplication of BAM files is skipped. Reads that differ by one base are kept apart, so that crosslink mutations are not lost.
 
