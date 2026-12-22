@@ -57,7 +57,8 @@ def main(process_name):
 
     for star_log in star_logs:
         with open(star_log, "r") as logfile:
-            exp = re.sub(".Log.final.out", "", os.path.basename(star_log))
+            # The pipeline names these <sample>_multi, but the Bowtie logs <sample>
+            exp = re.sub(r"(_multi)?\.Log\.final\.out$", "", os.path.basename(star_log))
 
             lines = logfile.readlines()
 
