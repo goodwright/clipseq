@@ -35,9 +35,9 @@ jobs:
 
       - name: Set up Apptainer
         if: matrix.profile == 'singularity'
-        uses: eWaterCycle/setup-apptainer@v2
+        uses: eWaterCycle/setup-apptainer@v3
         with:
-          apptainer-version: 1.3.4
+          apptainer-version: "1.5.5"
 
       - name: Install Nextflow
         uses: nf-core/setup-nextflow@v3
