@@ -78,6 +78,12 @@ def background_share(seq, pos, minus, count):
     return sum(float(count[is_drach_c(seq, pos, minus, s)].sum()) for s in (-BG_SHIFT, BG_SHIFT)) / 2
 
 
+def background_share_of_c(seq, pos, minus, count):
+    """The same, as (count at DRACH motifs, count at any C). For signal that is always at a C."""
+    on_c = sum(float(count[bases_at(seq, pos, minus, s) == ord("C")].sum()) for s in (-BG_SHIFT, BG_SHIFT)) / 2
+    return background_share(seq, pos, minus, count), on_c
+
+
 def open_fasta(path, fai):
     return pysam.FastaFile(path, filepath_index=fai) if fai else pysam.FastaFile(path)
 
@@ -169,7 +175,7 @@ def cims_contig(job):
                             coverage[minus][positions[i]] += 1
                     i += 1
 
-    rows, drach_events, bg_events = [], 0, 0.0
+    rows, drach_events, bg_events, bg_c_events = [], 0, 0.0, 0.0
     if sites[False] or sites[True]:
         pos = np.array(sites[False] + sites[True], dtype=np.int64)
         minus = np.array([False] * len(sites[False]) + [True] * len(sites[True]))
@@ -179,12 +185,17 @@ def cims_contig(job):
             seq_array = load_contig(fasta, contig)
         drach = is_drach_c(seq_array, pos, minus)
         drach_events = int(count[drach].sum())
-        bg_events = background_share(seq_array, pos, minus, count)
+        bg_events, bg_c_events = background_share_of_c(seq_array, pos, minus, count)
         strand = ["-" if m else "+" for m in minus]
         kmer = kmers(seq_array, pos, minus)
         rows = sorted(zip(pos.tolist(), strand, count.tolist(), cover, kmer, drach.astype(int).tolist()))
     return contig, rows, dict(
-        reads=reads, reads_ct=reads_ct, drach=drach_events, background=bg_events, read_pos=read_pos_hist
+        reads=reads,
+        reads_ct=reads_ct,
+        drach=drach_events,
+        background=bg_events,
+        background_c=bg_c_events,
+        read_pos=read_pos_hist,
     )
 
 
@@ -226,7 +237,8 @@ def cims(args):
         ct_events=events,
         ct_positions=positions,
         ct_drach_share=share(total["drach"], events),
-        ct_background_share=share(total["background"], events),
+        # Mutations are always at a C, so compare with how often a nearby C is in the motif
+        ct_background_share=share(total["background"], total["background_c"]),
         ct_by_read_position={str(k): read_pos[k] for k in sorted(read_pos)},
     )
     write_json(f"{args.id}.m6a_cims.json", summary)
@@ -434,8 +446,8 @@ def sites(args):
 
 QC_COLUMNS = {
     "ct_events": ("C>T mutations", "C-to-T mutations in the deduplicated reads"),
-    "ct_drach_pct": ("C>T at motif %", "Mutations at the C of a DRACH motif"),
-    "ct_background_pct": ("C>T background %", "The same 10 nt either side"),
+    "ct_drach_pct": ("C>T at motif %", "Share of the mutations that are in a DRACH motif"),
+    "ct_background_pct": ("C>T background %", "Share of the Cs 10 nt either side that are in the motif"),
     "ct_enrichment": ("C>T enrichment", "Motif share divided by background. Around 1 means no m6A signal"),
     "offset": ("Offset", "Distance from crosslinks to the C of the motif that was used"),
     "offset_source": ("Offset source", "measured, borrowed from the other samples, fixed, off, or none"),

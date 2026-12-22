@@ -74,6 +74,13 @@ class TestMotif(unittest.TestCase):
         seq = np.frombuffer(b"N" * m6a.PAD + b"ACT" + b"N" * m6a.PAD, dtype=np.uint8)
         self.assertFalse(m6a.is_drach_c(seq, np.array([0, 1, 2]), np.array([False, True, False]), 10).any())
 
+    def test_background_of_c(self):
+        # A motif C 10 nt upstream of the C at 13, and a C outside a motif 10 nt downstream
+        seq = b"GGACT" + b"T" * 8 + b"C" + b"T" * 9 + b"C" + b"T" * 5
+        padded = np.frombuffer(b"N" * m6a.PAD + seq + b"N" * m6a.PAD, dtype=np.uint8)
+        result = m6a.background_share_of_c(padded, np.array([13]), np.array([False]), np.array([4]))
+        self.assertEqual(result, (2.0, 4.0))
+
 
 class TestCims(InTempDir):
     def setUp(self):
