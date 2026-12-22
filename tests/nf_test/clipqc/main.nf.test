@@ -37,6 +37,11 @@ nextflow_pipeline {
 
             def read = { file -> new File("$outputDir/06_reports/clipqc/" + file).readLines().drop(1).collect { it.split("\t") } }
 
+            // One row for each sample: exp, input_reads, smrna_reads, genome_reads, unmapped_reads
+            def mapping = read("mapping_metrics.tsv")
+            assert mapping.collect { it[0] } as Set == [ "sample_R1", "sample_R1_R1" ] as Set
+            assert mapping.every { it[1].toInteger() == it[2].toInteger() + it[3].toInteger() + it[4].toInteger() }
+
             // Total crosslinks per sample: exp, total_xlinks
             def xlinks = read("xlinks_metrics.tsv").collectEntries { [ it[0] - ".genome.xl", it[1] ] }
             assert xlinks == [ "sample_R1": "299.0", "sample_R1_R1": "165.0" ]
