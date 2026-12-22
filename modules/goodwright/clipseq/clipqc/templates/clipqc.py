@@ -107,7 +107,8 @@ def main(process_name):
             output_reads = int(re.findall(r"\d+", output_reads[0])[-1])
 
             mean_umis = [i for i in lines if "Average number of UMIs per alignment position" in i]
-            mean_umis = float(re.findall(r"\d+", mean_umis[0])[-1])
+            # Sequence deduplication logs have no UMI line
+            mean_umis = float(re.findall(r"\d+", mean_umis[0])[-1]) if mean_umis else np.nan
 
             dedup["exp"].append(exp)
             dedup["input_reads"].append(input_reads)

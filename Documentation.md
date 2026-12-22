@@ -8,7 +8,7 @@ Cross-linking and immunoprecipitation followed by sequencing (CLIP) has allowed 
 
 This pipeline enables analysis of various forms of single-end CLIP data including variants of iCLIP (eg. irCLIP, iCLIP2, iiCLIP) and eCLIP (note that we have achieved comparable results using this pipeline to study reformatted paired-end eCLIP also). The pipeline currently doesn't support mutation calling and therefore might not be suitable for PAR-CLIP analysis, but we plan to include this at a future date.
 
-Reads are first 3' end trimmed for adapters and sequence quality before being mapped using Bowtie to a "small RNA" index consisting of rRNA and tRNA sequences. Reads that remain unmapped are then mapped to the chosen species' genome. Aligned reads are then deduplicated according to unique molecular identifier (UMI) and start position. Start position minus one of deduplicated reads is taken as the crosslinking position and crosslink bed files are produced. Peaks are then called using several tools: Paraclu, Clippy and iCount. Summary files reporting transcriptomic region, RNA biotype and gene level crosslink counts are produced. RNA maps of crosslinks are drawn around important transcriptomic landmarks. Crosslinks and Clippy peaks are taken as input to PEKA, to determine postionally enriched kmer motifs. Finally a summary of quality control metrics is generated and presented as a MultiQC report.
+Reads are first 3' end trimmed for adapters and sequence quality before being mapped using Bowtie to a "small RNA" index consisting of rRNA and tRNA sequences. Reads that remain unmapped are then mapped to the chosen species' genome. Aligned reads are then deduplicated according to unique molecular identifier (UMI) and start position (or, for libraries without UMIs, collapsed by sequence before mapping). Start position minus one of deduplicated reads is taken as the crosslinking position and crosslink bed files are produced. Peaks are then called using several tools: Paraclu, Clippy and iCount. Summary files reporting transcriptomic region, RNA biotype and gene level crosslink counts are produced. RNA maps of crosslinks are drawn around important transcriptomic landmarks. Crosslinks and Clippy peaks are taken as input to PEKA, to determine postionally enriched kmer motifs. Finally a summary of quality control metrics is generated and presented as a MultiQC report.
 
 For a detailed review of the considerations behind each analysis step you can consult "[Data Science Issues in Studying Protein–RNA Interactions with CLIP Technologies](https://www.annualreviews.org/doi/abs/10.1146/annurev-biodatasci-080917-013525)".
 
@@ -49,11 +49,27 @@ Depending on how you demultiplexed your reads, you may need to change the delimi
 
 To change, set `umi_separator`.
 
+**Libraries made without UMIs**
+
+Some CLIP libraries, such as many miCLIP datasets, are made with small RNA kits that have no UMIs. Set `library_type` to trim these reads correctly and to remove duplicates by read sequence:
+
+| `library_type` | Read 1 structure | Trim Galore! parameters | Read start |
+|---|---|---|---|
+| `smarter_smrna` | 3 template-switch bases, insert, poly(A), adapter | `--fastqc --length 18 -q 20 --clip_R1 3 -a AAAAAAAAAA` | cDNA end: a crosslink site, or the fragment end if reverse transcription read through |
+| `nebnext_smallrna` | insert, Illumina universal adapter | `--fastqc --length 18 -q 20 --illumina` | fragment end |
+| `truseq_smallrna` | insert, Illumina small RNA adapter | `--fastqc --length 18 -q 20 --small_rna` | fragment end |
+
+Identical trimmed reads are collapsed into one before alignment, and the UMI deduplication of BAM files is skipped. Reads that differ by one base are kept apart, so that crosslink mutations are not lost.
+
+- Supply read 1 only. Paired-end samples are rejected.
+- In the two ligation types the read start is the end of an RNA fragment, not a crosslink. The crosslink files and peaks then describe fragment starts.
+- An explicit `trimgalore_params` replaces the trimming set by the preset.
+- For other libraries without UMIs, set `dedup_mode = 'sequence'` and give your own `trimgalore_params`.
+- Do not use this for a library that was made with UMIs which are missing from the reads you have. Its duplicates cannot be removed correctly.
+
 **Turning off deduplication**
 
-For older data with very short or no UMIs at all, you may want to skip the UMI deduplication step.
-
-To turn of deduplications, set `run_umi_dedup = false`
+To turn off deduplication completely, set `skip_umi_dedupe = true`.
 
 **Changing other individual tool parameters**
 
