@@ -20,6 +20,7 @@ jobs:
     name: Small pipeline test
     if: "${{ github.event_name != 'push' || (github.event_name == 'push' && github.repository == 'goodwright/differential-analysis') }}"
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     strategy:
       fail-fast: false
       matrix:
@@ -32,23 +33,17 @@ jobs:
       - name: Check out pipeline code
         uses: actions/checkout@v3
 
-      - name: Set up Singularity
+      - name: Set up Apptainer
         if: matrix.profile == 'singularity'
-        uses: eWaterCycle/setup-singularity@v5
+        uses: eWaterCycle/setup-apptainer@v2
         with:
-          singularity-version: 3.7.1
-
-      - name: Set up Java
-        uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: "17"
+          apptainer-version: 1.3.4
 
       - name: Install Nextflow
-        uses: nf-core/setup-nextflow@v1
+        uses: nf-core/setup-nextflow@v3
         with:
           version: "${{ matrix.NXF_VER }}"
 
       - name: Run pipeline with test data
         run: |
-          nextflow run ${GITHUB_WORKSPACE} -profile ${{ matrix.test }},${{ matrix.profile }} --outdir ./results
+          nextflow run ${GITHUB_WORKSPACE} -c ${GITHUB_WORKSPACE}/tests/nf_test/nextflow.config -profile ${{ matrix.test }},${{ matrix.profile }} --outdir ./results
