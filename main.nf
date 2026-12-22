@@ -477,7 +477,6 @@ workflow CLIPSEQ {
         ch_versions     = ch_versions.mix(SMRNA_K1_DEDUP.out.versions)
         ch_smrna_k1_bam = SMRNA_K1_DEDUP.out.bam
         ch_smrna_k1_bai = SMRNA_K1_DEDUP.out.bai
-        ch_umi_log      = SMRNA_K1_DEDUP.out.umi_log
 
         /*
         * SUBWORKFLOW: Run umi deduplication on transcript-level alignments

@@ -37,6 +37,7 @@ jobs:
           - "only_alignment/alignment"
           - "only_moveumitoheader"
           - "library_type"
+          - "clipqc"
     steps:
       - name: Check out pipeline code
         uses: actions/checkout@v3
