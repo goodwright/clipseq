@@ -22,6 +22,9 @@ jobs:
         run: npm install -g editorconfig-checker
 
       - name: Run ECLint check
+        env:
+          # The checker downloads its binary from GitHub, which limits anonymous requests
+          GITHUB_TOKEN: ${{ github.token }}
         run: editorconfig-checker -exclude README.md $(find .* -type f | grep -v '.git\|.py\|.md\|json\|yml\|yaml\|html\|css\|work\|.nextflow\|build\|nf_core.egg-info\|log.txt\|Makefile')
 
   Prettier:
