@@ -4,7 +4,7 @@ Full documentation [here](Documentation.md), salient usage details summarised be
 
 Cross-linking and immunoprecipitation followed by sequencing (CLIP) has allowed high resolution studies of RNA binding protein (RBP)-RNA interactions at transcriptomic scale.
 
-This pipeline enables analysis of various forms of single-end CLIP data including variants of iCLIP (eg. irCLIP, iCLIP2, iiCLIP) and eCLIP (note that we have achieved comparable results using this pipeline to study reformatted paired-end eCLIP also). The pipeline currently doesn't support mutation calling and therefore might not be suitable for PAR-CLIP analysis, but we plan to include this at a future date.
+This pipeline enables analysis of various forms of single-end CLIP data including variants of iCLIP (eg. irCLIP, iCLIP2, iiCLIP) and eCLIP (note that we have achieved comparable results using this pipeline to study reformatted paired-end eCLIP also). It can also call m6A sites from miCLIP. Mutations are only used for m6A calling, so the pipeline might not be suitable for PAR-CLIP analysis, but we plan to include this at a future date.
 
 This DSL2 CLIP-Seq pipeline is written and maintained by Goodwright in collaboration with [Ule lab](https://www.ulelab.info/) and the developers of the DSL1 [nf-core/clipseq](https://nf-co.re/clipseq) pipeline.
 
@@ -53,6 +53,34 @@ If you are providing all reference files then the following _additional_ files m
 - `regions_resolved_gtf`
 - `regions_resolved_gtf_genic`
 
+## Library types and m6A calling
+
+By default the pipeline expects reads with a unique molecular identifier (UMI) in the read header. Two settings cover other experiments. Both need read 1 only, and both are explained in the [full documentation](Documentation.md).
+
+**Libraries made without UMIs:** set `library_type`. It sets the read trimming and removes duplicates by read sequence.
+
+| `library_type`     | Library                              | Read start                                                                     |
+| ------------------ | ------------------------------------ | ------------------------------------------------------------------------------ |
+| `smarter_smrna`    | SMARTer smRNA-Seq                    | crosslink site, or the fragment end if reverse transcription read through      |
+| `nebnext_smallrna` | NEBNext Small RNA (adapter ligation) | fragment end, so the crosslink files and peaks do not show crosslink positions |
+| `truseq_smallrna`  | TruSeq Small RNA (adapter ligation)  | fragment end, as above                                                         |
+
+Do not use this for a library that was made with UMIs which are missing from your reads. Its duplicates cannot be removed correctly.
+
+**miCLIP:** set `m6a_mode = true` to call m6A sites at DRACH motifs. Sites are called from C-to-T mutations and from reverse transcription stops. For the two ligation types only mutations are used. For example, for SMARTer miCLIP libraries:
+
+```bash
+nextflow run main.nf -profile docker \
+    --samplesheet samplesheet.csv \
+    --fasta genome.fa \
+    --smrna_fasta smrna.fa \
+    --gtf annotation.gtf \
+    --library_type smarter_smrna \
+    --m6a_mode true
+```
+
+Run all samples of a study together, because a METTL3 knockout or an input takes the distance between crosslink and m6A from the other samples. Some sites are called without METTL3 too, so compare with a knockout where there is one.
+
 ## Output
 
 When the full pipeline is run, output is organised into 6 folders:
@@ -62,7 +90,7 @@ When the full pipeline is run, output is organised into 6 folders:
 - `02_alignment` contains two folders, one for the pre-mapping "smrna" and one for the genomic mapping "target", each contain alignment files and the "target" folder also contains useful samtools assessment of the bam file.
 - `03_filt_dedup` contains de-duplicated genome mapped bams along with statistics and also two transcriptome mapped de-duplicated bams. Here those marked "filt" have been filtered to only contain alignments to the longest transcript for each gene.
 - `04_crosslinks` contains genomic crosslink bed, bedgraph and normalised bedgraph (crosslinks divided by total number of crosslinks in the sample and multiplied by a million resulting in a crosslinks per million (CPM) value); also the same files for transcriptome mapping filtered by longest transcript.
-- `05_peak_calling` contains Clippy, iCount and Paraclu peaks. The iCount folder also contains gene, subtype and type level summaries of crosslink information and metagene plots around transcript landmarks of interest in the rnamaps folder. Also included is PEKA output.
+- `05_peak_calling` contains Clippy, iCount and Paraclu peaks. The iCount folder also contains gene, subtype and type level summaries of crosslink information and metagene plots around transcript landmarks of interest in the rnamaps folder. Also included is PEKA output. With `m6a_mode`, the m6a folder contains the called m6A sites and the mutation and truncation counts behind them.
 - `06_reports` contains various CLIP-specific QC metrics in tabular format in the clipqc folder. These are plotted, alongside other QC metrics in the html provided in the multiqc folder.
 
 ## Authors and contact
