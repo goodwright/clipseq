@@ -67,6 +67,36 @@ Identical trimmed reads are collapsed into one before alignment, and the UMI ded
 - For other libraries without UMIs, set `dedup_mode = 'sequence'` and give your own `trimgalore_params`.
 - Do not use this for a library that was made with UMIs which are missing from the reads you have. Its duplicates cannot be removed correctly.
 
+**Calling m6A sites from miCLIP**
+
+For libraries made with an m6A antibody, set `m6a_mode = true`. Supply read 1 only. The antibody crosslinks next to the m6A, which leaves two signals at the C that follows it in the DRACH motif:
+
+- **Mutations:** reads with a T instead of the C.
+- **Truncations:** reverse transcription stops, so reads start next to the C. How far the crosslink position is from the C depends on the protocol, so it is measured for each sample.
+
+A site is called from at least 3 mutations or at least 5 truncations. Change this with `m6a_cims_min_count` and `m6a_cits_min_count`. A position with 10 or more reads of which over half are mutated is not called from mutations, because it is probably a difference in the cells' DNA (`m6a_cims_max_rate`).
+
+`m6a_cits_offset` sets the distance from the crosslink position to the C:
+
+| `m6a_cits_offset` | Use                                                                                                                                                                                                              |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `auto` (default)  | Measured for each sample. A sample without a clear distance, such as a METTL3 knockout or an input, takes the distance of the other samples in the run if they all agree. Otherwise its truncations are not used |
+| a whole number    | Used for all samples                                                                                                                                                                                             |
+| `none`            | Sites are called from mutations only. This is the default for `nebnext_smallrna` and `truseq_smallrna`, where read starts are fragment ends                                                                      |
+
+The results are in `05_peak_calling/m6a`, and the report has a table and a plot of the m6A signal:
+
+| File                | Content                                                                                                   |
+| ------------------- | --------------------------------------------------------------------------------------------------------- |
+| `*.m6a_sites.bed`   | The called sites. The position is the m6A itself, and the score is mutations plus truncations             |
+| `*.m6a_sites.tsv`   | The same sites with the evidence for each. `source` is `cims` (mutations), `cits` (truncations) or `both` |
+| `*.m6a_cims.tsv.gz` | All C-to-T mutations with their coverage, at the position of the C                                        |
+| `*.m6a_cits.tsv.gz` | All truncations at DRACH motifs, at the position of the C                                                 |
+| `m6a_offsets.tsv`   | The distance used for each sample                                                                         |
+
+- Sites are called for each sample on its own. Some sites are called without METTL3 too, so compare with a knockout where there is one. Use the two complete tables for this, because the site lists leave out positions below the thresholds.
+- Put all samples of a study in one run, so that knockouts can take the distance measured in the wild type.
+
 **Turning off deduplication**
 
 To turn off deduplication completely, set `skip_umi_dedupe = true`.

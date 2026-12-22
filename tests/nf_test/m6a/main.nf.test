@@ -1,0 +1,129 @@
+nextflow_pipeline {
+
+    name "m6a"
+    script "main.nf"
+
+    // The caller itself is covered by tests/python. These tests cover the settings and the wiring
+
+    test("fixed_offset") {
+        when {
+            params {
+                outdir = "$outputDir"
+                m6a_mode = true
+                m6a_cits_offset = 1
+                m6a_cims_min_count = 1
+                m6a_cits_min_count = 1
+            }
+        }
+
+        then {
+            assert workflow.success
+
+            def read = { file -> new File("$outputDir/05_peak_calling/m6a/" + file).readLines().drop(1).collect { it.split("\t") } }
+            assert read("m6a_offsets.tsv").collect { it.toList() } == [["sample_1_R1", "1", "fixed"], ["sample_2_R1", "1", "fixed"]]
+
+            // source: 5, called from mutations or truncations
+            def sites = read("sample_1_R1.m6a_sites.tsv")
+            assert sites.countBy { it[5] } == [ "cits": 5, "cims": 2 ]
+            assert sites.every { it[4] ==~ /[AGT][AG]AC[ACT]/ }
+            assert new File("$outputDir/05_peak_calling/m6a/sample_1_R1.m6a_sites.bed").readLines().size() == 7
+
+            assert path("$outputDir/06_reports/multiqc/multiqc_data/multiqc_m6a_summary_table.txt").exists()
+            assert path("$outputDir/06_reports/multiqc/multiqc_data/multiqc_m6a_offset_profile_plot.txt").exists()
+        }
+    }
+
+    test("auto_offset_needs_enough_crosslinks") {
+        when {
+            params {
+                outdir = "$outputDir"
+                m6a_mode = true
+                only_peakcalling = true
+            }
+        }
+
+        then {
+            assert workflow.success
+            def offsets = new File("$outputDir/05_peak_calling/m6a/m6a_offsets.tsv").readLines().drop(1)
+            assert offsets == ["sample_1_R1\tNA\tnone", "sample_2_R1\tNA\tnone"]
+        }
+    }
+
+    test("ligation_library_uses_mutations_only") {
+        when {
+            params {
+                outdir = "$outputDir"
+                m6a_mode = true
+                library_type = "nebnext_smallrna"
+                trimgalore_params = "--fastqc --length 10 -q 20" // the test reads are not of this type
+                m6a_cims_min_count = 1
+                only_peakcalling = true
+            }
+        }
+
+        then {
+            assert workflow.success
+            def offsets = new File("$outputDir/05_peak_calling/m6a/m6a_offsets.tsv").readLines().drop(1)
+            assert offsets == ["sample_1_R1\tNA\toff", "sample_2_R1\tNA\toff"]
+        }
+    }
+
+    test("off_by_default") {
+        when {
+            params {
+                outdir = "$outputDir"
+                only_peakcalling = true
+            }
+        }
+
+        then {
+            assert workflow.success
+            assert !new File("$outputDir/05_peak_calling/m6a").exists()
+        }
+    }
+
+    test("unknown_offset") {
+        when {
+            params {
+                outdir = "$outputDir"
+                m6a_mode = true
+                m6a_cits_offset = "maybe"
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.stdout.any { it.contains("Unknown m6a_cits_offset 'maybe'") }
+        }
+    }
+
+    test("crosslink_position_must_be_start") {
+        when {
+            params {
+                outdir = "$outputDir"
+                m6a_mode = true
+                crosslink_position = "middle"
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.stdout.any { it.contains("Set crosslink_position to 'start'") }
+        }
+    }
+
+    test("paired_reads") {
+        when {
+            params {
+                outdir = "$outputDir"
+                m6a_mode = true
+                samplesheet = './tests/data/samplesheets/smarter_smrna_pe.csv'
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.stdout.any { it.contains("m6a_mode needs single-end input") }
+        }
+    }
+}

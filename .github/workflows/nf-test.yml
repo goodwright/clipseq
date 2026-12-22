@@ -16,6 +16,20 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  python_test:
+    name: Python tests
+    if: "${{ github.event_name != 'push' || (github.event_name == 'push' && github.repository == 'goodwright/differential-analysis') }}"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out pipeline code
+        uses: actions/checkout@v3
+
+      - name: Run Python tests in the container the pipeline uses
+        run: |
+          docker run --rm -v ${GITHUB_WORKSPACE}:/repo -w /repo biocontainers/umi_tools:1.1.4--py38hbff2b2d_1 \
+            python -m unittest discover -s tests/python -v
+
   nf_test:
     name: nf-test tests
     if: "${{ github.event_name != 'push' || (github.event_name == 'push' && github.repository == 'goodwright/differential-analysis') }}"
@@ -40,6 +54,7 @@ jobs:
           - "only_moveumitoheader"
           - "library_type"
           - "clipqc"
+          - "m6a"
     steps:
       - name: Check out pipeline code
         uses: actions/checkout@v3

@@ -95,6 +95,16 @@ if (library_type != 'none' && params.skip_trimming) {
     exit 1, "library_type '${library_type}' needs trimming. It cannot be used with skip_trimming"
 }
 
+// Check the m6A options
+if (params.run_m6a_calling) {
+    if (!(params.eff_m6a_cits_offset ==~ /auto|none|[+-]?\d+/)) {
+        exit 1, "Unknown m6a_cits_offset '${params.eff_m6a_cits_offset}'. Options are: auto, none, or a whole number"
+    }
+    if (params.eff_m6a_cits_offset != 'none' && params.crosslink_position != 'start') {
+        exit 1, "m6a_mode reads truncations from read starts. Set crosslink_position to 'start', or m6a_cits_offset to 'none'"
+    }
+}
+
 // Stage dummy file to be used as an optional input where required
 ch_dummy_file = file("$projectDir/assets/dummy_file.txt", checkIfExists: true)
 
@@ -125,6 +135,8 @@ include { GET_CROSSLINKS as CALC_TRANSCRIPT_CROSSLINKS    } from './modules/loca
 //
 // SUBWORKFLOWS
 //
+
+include { M6A_CALLING } from './subworkflows/local/m6a_calling'
 
 /*
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
@@ -305,6 +317,15 @@ workflow CLIPSEQ {
         ch_fastq = ch_fastq.map { meta, reads ->
             if (!meta.single_end) {
                 error "Sample '${meta.id}' is paired-end. Sequence deduplication needs single-end input: supply read 1 only"
+            }
+            [ meta, reads ]
+        }
+    }
+    if(params.run_m6a_calling) {
+        // Mutations are read on the strand of read 1, which must be the RNA strand
+        ch_fastq = ch_fastq.map { meta, reads ->
+            if (!meta.single_end) {
+                error "Sample '${meta.id}' is paired-end. m6a_mode needs single-end input: supply read 1 only"
             }
             [ meta, reads ]
         }
@@ -539,6 +560,22 @@ workflow CLIPSEQ {
         ch_trans_crosslink_coverage_norm = CALC_TRANSCRIPT_CROSSLINKS.out.coverage_norm
     }
 
+    ch_m6a_mqc = Channel.empty()
+    if(params.run_m6a_calling) {
+        /*
+        * SUBWORKFLOW: Call m6A sites from the unique genome alignments
+        */
+        M6A_CALLING (
+            ch_genome_bam.join(ch_genome_bai),
+            ch_genome_crosslink_bed,
+            ch_fasta.collect{ it[1] },
+            ch_fasta_fai.collect{ it[1] },
+            params.eff_m6a_cits_offset
+        )
+        ch_versions = ch_versions.mix(M6A_CALLING.out.versions)
+        ch_m6a_mqc  = M6A_CALLING.out.mqc
+    }
+
     if(params.run_peak_calling) {
         /*
         * MODULE: Run clippy on genome-level crosslinks
@@ -638,7 +675,8 @@ workflow CLIPSEQ {
             FASTQC_TRIMGALORE.out.trim_log.collect{it[1]}.ifEmpty([]),
             ch_bt_log.collect{it[1]}.ifEmpty([]),
             ch_star_log.collect{it[1]}.ifEmpty([]),
-            CLIPSEQ_CLIPQC.out.tsv.collect().ifEmpty([])
+            CLIPSEQ_CLIPQC.out.tsv.collect().ifEmpty([]),
+            ch_m6a_mqc.collect().ifEmpty([])
         )
     }
 }

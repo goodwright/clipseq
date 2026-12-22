@@ -17,6 +17,7 @@ process MULTIQC {
     path ('bowtie/*')
     path ('star/*')
     path ('clipqc/*')
+    path ('m6a/*')
 
     output:
     path "*multiqc_report.html", emit: report
