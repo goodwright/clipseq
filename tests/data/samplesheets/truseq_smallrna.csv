@@ -1,0 +1,2 @@
+group,replicate,fastq_1,fastq_2
+truseq_smallrna,1,./tests/data/library_type/truseq_smallrna.fastq.gz,

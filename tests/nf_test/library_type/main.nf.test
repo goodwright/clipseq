@@ -1,0 +1,240 @@
+nextflow_pipeline {
+
+    name "library_type"
+    script "main.nf"
+
+    test("smarter_smrna") {
+        when {
+            params {
+                outdir = "$outputDir"
+                only_trimming = true
+                samplesheet = './tests/data/samplesheets/smarter_smrna.csv'
+                library_type = 'smarter_smrna'
+            }
+        }
+
+        then {
+            assert workflow.success
+
+            def report = new File("$outputDir/01_prealign/trimgalore/smarter_smrna_R1.fastq.gz_trimming_report.txt").text
+            assert report.contains("AAAAAAAAAA")
+            assert report.contains("trimmed by 3 bp from their 5' end")
+
+            // Reads are trimmed to at least 18 nt and are all different
+            def reads = new java.util.zip.GZIPInputStream(new FileInputStream("$outputDir/01_prealign/sequence_dedup/smarter_smrna_R1.seq.dedup.fastq.gz")).readLines().collate(4).collect { it[1] }
+            assert reads.size() == 377
+            assert reads.every { it.length() >= 18 }
+            assert reads.toSet().size() == reads.size()
+            assert !reads.any { it.contains("AGATCGGAAGAGC") }
+        }
+    }
+
+    test("nebnext_smallrna") {
+        when {
+            params {
+                outdir = "$outputDir"
+                only_trimming = true
+                samplesheet = './tests/data/samplesheets/nebnext_smallrna.csv'
+                library_type = 'nebnext_smallrna'
+            }
+        }
+
+        then {
+            assert workflow.success
+
+            def report = new File("$outputDir/01_prealign/trimgalore/nebnext_smallrna_R1.fastq.gz_trimming_report.txt").text
+            assert report.contains("AGATCGGAAGAGC")
+            assert !report.contains("trimmed by 3 bp from their 5' end")
+
+            // Reads are trimmed to at least 18 nt and are all different
+            def reads = new java.util.zip.GZIPInputStream(new FileInputStream("$outputDir/01_prealign/sequence_dedup/nebnext_smallrna_R1.seq.dedup.fastq.gz")).readLines().collate(4).collect { it[1] }
+            assert reads.size() == 368
+            assert reads.every { it.length() >= 18 }
+            assert reads.toSet().size() == reads.size()
+        }
+    }
+
+    test("truseq_smallrna") {
+        when {
+            params {
+                outdir = "$outputDir"
+                only_trimming = true
+                samplesheet = './tests/data/samplesheets/truseq_smallrna.csv'
+                library_type = 'truseq_smallrna'
+            }
+        }
+
+        then {
+            assert workflow.success
+
+            def report = new File("$outputDir/01_prealign/trimgalore/truseq_smallrna_R1.fastq.gz_trimming_report.txt").text
+            assert report.contains("TGGAATTCTCGG")
+            assert !report.contains("trimmed by 3 bp from their 5' end")
+
+            // Reads are trimmed to at least 18 nt and are all different
+            def reads = new java.util.zip.GZIPInputStream(new FileInputStream("$outputDir/01_prealign/sequence_dedup/truseq_smallrna_R1.seq.dedup.fastq.gz")).readLines().collate(4).collect { it[1] }
+            assert reads.size() == 438
+            assert reads.every { it.length() >= 18 }
+            assert reads.toSet().size() == reads.size()
+        }
+    }
+
+    test("explicit_trimming_overrides_preset") {
+        when {
+            params {
+                outdir = "$outputDir"
+                only_trimming = true
+                samplesheet = './tests/data/samplesheets/smarter_smrna.csv'
+                library_type = 'smarter_smrna'
+                trimgalore_params = '--fastqc --length 10 -q 20'
+            }
+        }
+
+        then {
+            assert workflow.success
+
+            def report = new File("$outputDir/01_prealign/trimgalore/smarter_smrna_R1.fastq.gz_trimming_report.txt").text
+            assert !report.contains("trimmed by 3 bp from their 5' end")
+        }
+    }
+
+    test("sequence_dedup") {
+        when {
+            params {
+                outdir = "$outputDir"
+                only_trimming = true
+                skip_trimming = true
+                samplesheet = './tests/data/samplesheets/duplicates.csv'
+                dedup_mode = 'sequence'
+            }
+        }
+
+        then {
+            assert workflow.success
+
+            // 1043 reads: 200 sequences with 1-9 copies, and 50 reads that differ from one of them by a single C>T
+            def reads = new java.util.zip.GZIPInputStream(new FileInputStream("$outputDir/01_prealign/sequence_dedup/duplicates_R1.seq.dedup.fastq.gz")).readLines().collate(4).collect { it[1] }
+            assert reads.size() == 250
+            assert reads.toSet().size() == 250
+        }
+    }
+
+    test("sequence_dedup_full_run") {
+        when {
+            params {
+                outdir = "$outputDir"
+                samplesheet = './tests/data/samplesheets/small-single-sample-se.csv'
+                dedup_mode = 'sequence'
+            }
+        }
+
+        then {
+            assert workflow.success
+
+            assert new File("$outputDir/01_prealign/sequence_dedup/sample_1_R1.seq.dedup_UMICollapse.log").exists()
+            assert !(new File("$outputDir/03_filt_dedup/sample_1_R1.unique_genome.dedup.bam").exists())
+            assert new File("$outputDir/04_crosslinks/sample_1_R1.genome.xl.bed").exists()
+            assert workflow.trace.succeeded().any { it.name.contains("CLIPSEQ_CLIPQC") }
+            assert workflow.trace.failed().size() == 0
+        }
+    }
+
+    test("unknown_library_type") {
+        when {
+            params {
+                outdir = "$outputDir"
+                only_input = true
+                library_type = 'bogus'
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.trace.succeeded().size() == 0
+            assert workflow.trace.failed().size() == 0
+        }
+    }
+
+    test("unknown_dedup_mode") {
+        when {
+            params {
+                outdir = "$outputDir"
+                only_input = true
+                dedup_mode = 'bogus'
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.trace.succeeded().size() == 0
+            assert workflow.trace.failed().size() == 0
+        }
+    }
+
+    test("preset_with_umi_extraction") {
+        when {
+            params {
+                outdir = "$outputDir"
+                only_input = true
+                library_type = 'smarter_smrna'
+                move_umi_to_header = true
+                umi_header_format = 'NNNNN'
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.trace.succeeded().size() == 0
+            assert workflow.trace.failed().size() == 0
+        }
+    }
+
+    test("preset_with_umi_dedup") {
+        when {
+            params {
+                outdir = "$outputDir"
+                only_input = true
+                library_type = 'smarter_smrna'
+                dedup_mode = 'umi'
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.trace.succeeded().size() == 0
+            assert workflow.trace.failed().size() == 0
+        }
+    }
+
+    test("preset_with_skip_trimming") {
+        when {
+            params {
+                outdir = "$outputDir"
+                only_input = true
+                library_type = 'smarter_smrna'
+                skip_trimming = true
+            }
+        }
+
+        then {
+            assert workflow.failed
+            assert workflow.trace.succeeded().size() == 0
+            assert workflow.trace.failed().size() == 0
+        }
+    }
+
+    test("preset_with_paired_reads") {
+        when {
+            params {
+                outdir = "$outputDir"
+                only_trimming = true
+                samplesheet = './tests/data/samplesheets/smarter_smrna_pe.csv'
+                library_type = 'smarter_smrna'
+            }
+        }
+
+        then {
+            assert workflow.failed
+        }
+    }
+}

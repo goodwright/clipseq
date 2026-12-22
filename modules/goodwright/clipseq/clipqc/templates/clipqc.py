@@ -57,7 +57,8 @@ def main(process_name):
 
     for star_log in star_logs:
         with open(star_log, "r") as logfile:
-            exp = re.sub(".Log.final.out", "", os.path.basename(star_log))
+            # The pipeline names these <sample>_multi, but the Bowtie logs <sample>
+            exp = re.sub(r"(_multi)?\.Log\.final\.out$", "", os.path.basename(star_log))
 
             lines = logfile.readlines()
 
@@ -107,7 +108,8 @@ def main(process_name):
             output_reads = int(re.findall(r"\d+", output_reads[0])[-1])
 
             mean_umis = [i for i in lines if "Average number of UMIs per alignment position" in i]
-            mean_umis = float(re.findall(r"\d+", mean_umis[0])[-1])
+            # Sequence deduplication logs have no UMI line
+            mean_umis = float(mean_umis[0].split()[-1]) if mean_umis else np.nan
 
             dedup["exp"].append(exp)
             dedup["input_reads"].append(input_reads)
@@ -182,6 +184,16 @@ def main(process_name):
 
     peakcallers = ["icount", "paraclu", "clippy"]
 
+    # Crosslink file for each sample, used to match peak files to their own sample
+    sample_xlinks = {re.sub(r"\.genome\.xl\.bed$", "", os.path.basename(f)): f for f in xlinks_files}
+
+    def get_sample(filename):
+        # Longest match first, as one sample name can be the start of another
+        for sample in sorted(sample_xlinks, key=len, reverse=True):
+            if filename.startswith((sample + ".", sample + "_")):
+                return sample
+        exit("No crosslink file found for peak file " + filename)
+
     def get_peaks_metrics(peakcaller):
         peak_files = sorted([peakcaller + "/" + f for f in os.listdir(peakcaller) if f.endswith(".bed")])
 
@@ -206,18 +218,8 @@ def main(process_name):
         for peak_file in peak_files:
             peaks_df = read_bed(peak_file)
 
-            if peakcaller == "icount":
-                exp = re.sub(".peaks.bed", "", os.path.basename(peak_file))
-            elif peakcaller == "paraclu":
-                exp = re.sub(".peaks.bed", "", os.path.basename(peak_file))
-            elif peakcaller == "clippy":
-                exp = re.sub(
-                    "_rollmean.+_stdev.+_minGeneCount.+.bed",
-                    "",
-                    os.path.basename(peak_file),
-                )
-
-            xlinks_df = read_bed(xlinks_files[0])
+            exp = get_sample(os.path.basename(peak_file))
+            xlinks_df = read_bed(sample_xlinks[exp])
             expanded_xlinks_df = xlinks_df.loc[xlinks_df.index.repeat(xlinks_df.score)].reset_index(drop=True)
 
             # Get metrics

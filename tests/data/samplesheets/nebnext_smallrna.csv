@@ -1,0 +1,2 @@
+group,replicate,fastq_1,fastq_2
+nebnext_smallrna,1,./tests/data/library_type/nebnext_smallrna.fastq.gz,

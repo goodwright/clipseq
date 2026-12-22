@@ -73,6 +73,28 @@ check_param_list = [
 for (param in check_param_list) { if (param) { file(param, checkIfExists: true) } }
 
 
+// Check the library type and deduplication options
+library_types = ['none', 'smarter_smrna', 'nebnext_smallrna', 'truseq_smallrna']
+library_type  = params.library_type ?: 'none'
+if (!(library_type in library_types)) {
+    exit 1, "Unknown library_type '${library_type}'. Options are: ${library_types.join(', ')}"
+}
+if (!(params.eff_dedup_mode in ['umi', 'sequence'])) {
+    exit 1, "Unknown dedup_mode '${params.eff_dedup_mode}'. Options are: umi, sequence"
+}
+if (params.eff_dedup_mode == 'sequence' && !params.skip_umi_dedupe && (params.move_umi_to_header || params.encode_eclip)) {
+    exit 1, "Sequence deduplication is for libraries made without UMIs. It cannot be used with move_umi_to_header or encode_eclip"
+}
+if (library_type != 'none' && (params.move_umi_to_header || params.encode_eclip)) {
+    exit 1, "library_type '${library_type}' has no UMIs. It cannot be used with move_umi_to_header or encode_eclip"
+}
+if (library_type != 'none' && params.eff_dedup_mode == 'umi') {
+    exit 1, "library_type '${library_type}' has no UMIs. It cannot be used with dedup_mode 'umi'"
+}
+if (library_type != 'none' && params.skip_trimming) {
+    exit 1, "library_type '${library_type}' needs trimming. It cannot be used with skip_trimming"
+}
+
 // Stage dummy file to be used as an optional input where required
 ch_dummy_file = file("$projectDir/assets/dummy_file.txt", checkIfExists: true)
 
@@ -149,6 +171,7 @@ include { ICOUNT_ANALYSE                                        } from './subwor
 // MODULEs
 //
 
+include { UMICOLLAPSE as SEQUENCE_DEDUP                    } from './modules/nf-core/umicollapse/main'
 include { UMITOOLS_EXTRACT                                 } from './modules/nf-core/umitools/extract/main'
 include { SAMTOOLS_SORT as SAMTOOLS_SORT_FILT_TRANSCRIPT   } from './modules/nf-core/samtools/sort/main'
 include { SAMTOOLS_INDEX as SAMTOOLS_INDEX_FILT_TRANSCRIPT } from './modules/nf-core/samtools/index/main'
@@ -277,6 +300,15 @@ workflow CLIPSEQ {
         ch_versions = ch_versions.mix(PARSE_FASTQ_INPUT.out.versions)
         ch_fastq    = PARSE_FASTQ_INPUT.out.fastq
     }
+    if(params.run_seq_dedup) {
+        // Sequence deduplication compares single reads, so it only works on read 1
+        ch_fastq = ch_fastq.map { meta, reads ->
+            if (!meta.single_end) {
+                error "Sample '${meta.id}' is paired-end. Sequence deduplication needs single-end input: supply read 1 only"
+            }
+            [ meta, reads ]
+        }
+    }
     //EXAMPLE CHANNEL STRUCT: [[id:h3k27me3_R1, group:h3k27me3, replicate:1, single_end:false], [FASTQ]]
     //ch_fastq | view
     if(params.encode_eclip){
@@ -306,15 +338,31 @@ workflow CLIPSEQ {
         ch_versions = ch_versions.mix(FASTQC_TRIMGALORE.out.versions)
         ch_fastq    = FASTQC_TRIMGALORE.out.fastq
     }
+
+    ch_umi_log = Channel.empty()
+    if(params.run_seq_dedup) {
+        /*
+        * MODULE: Collapse identical trimmed reads, for libraries without UMIs
+        */
+        SEQUENCE_DEDUP (
+            ch_fastq.map { meta, reads -> [ meta, reads, [] ] },
+            'fastq'
+        )
+        ch_versions = ch_versions.mix(SEQUENCE_DEDUP.out.versions)
+        ch_fastq    = SEQUENCE_DEDUP.out.fastq
+        ch_umi_log  = SEQUENCE_DEDUP.out.log
+    }
     //EXAMPLE CHANNEL STRUCT: [[id:h3k27me3_R1, group:h3k27me3, replicate:1, single_end:false], [FASTQ]]
     //ch_fastq | view
 
-    ch_genome_bam     = Channel.empty()
-    ch_genome_bai     = Channel.empty()
-    ch_transcript_bam = Channel.empty()
-    ch_transcript_bai = Channel.empty()
-    ch_bt_log         = Channel.empty()
-    ch_star_log       = Channel.empty()
+    ch_genome_bam        = Channel.empty()
+    ch_genome_bai        = Channel.empty()
+    ch_genome_unique_bam = Channel.empty()
+    ch_genome_unique_bai = Channel.empty()
+    ch_transcript_bam    = Channel.empty()
+    ch_transcript_bai    = Channel.empty()
+    ch_bt_log            = Channel.empty()
+    ch_star_log          = Channel.empty()
     if(params.run_alignment) {
         /*
         * SUBWORKFLOW: Run alignment to target and smrna genome. sort/index the output
@@ -373,7 +421,6 @@ workflow CLIPSEQ {
         ch_transcript_bai = SAMTOOLS_INDEX_FILT_TRANSCRIPT.out.bai
     }
 
-    ch_umi_log = Channel.empty()
     if(params.run_umi_dedup) {
         /*
         * CHANNEL: Combine bam and bai files on id
@@ -430,7 +477,6 @@ workflow CLIPSEQ {
         ch_versions     = ch_versions.mix(SMRNA_K1_DEDUP.out.versions)
         ch_smrna_k1_bam = SMRNA_K1_DEDUP.out.bam
         ch_smrna_k1_bai = SMRNA_K1_DEDUP.out.bai
-        ch_umi_log      = SMRNA_K1_DEDUP.out.umi_log
 
         /*
         * SUBWORKFLOW: Run umi deduplication on transcript-level alignments

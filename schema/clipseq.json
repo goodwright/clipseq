@@ -11,7 +11,7 @@
                     "type": "csv",
                     "required": true,
                     "takes_samples": true,
-                    "sample_types": ["CLIP","RNA-Seq"],
+                    "sample_types": ["CLIP", "RNA-Seq"],
                     "columns": [
                         {
                             "name": "group",
@@ -288,7 +288,7 @@
             "advanced": true,
             "params": {
                 "encode_eclip": {
-                    "name" : "ENCODE eCLIP?",
+                    "name": "ENCODE eCLIP?",
                     "description": "This is an option for data downloaded from the ENCODE resource, which moves the random barcode from the start of the read header to the end delimited by _rbc:",
                     "type": "boolean"
                 },
@@ -297,6 +297,20 @@
                     "description": "The position of the crosslink in the read. Options are 'start', 'end' or 'middle'. Note that 'start' and 'end' correspond to start and end of read minus and plus 1 respectively.",
                     "type": "string",
                     "default": "start"
+                },
+                "library_type": {
+                    "name": "Library type",
+                    "description": "Preset for libraries made without UMIs. It sets the read trimming and removes duplicates by read sequence instead of by UMI. Use single-end input (read 1). Options are 'none' (default), 'smarter_smrna' (SMARTer smRNA-Seq: clips the 3 template-switch bases, then the poly(A) and adapter), 'nebnext_smallrna' (NEBNext small RNA: Illumina universal adapter) and 'truseq_smallrna' (TruSeq small RNA: Illumina small RNA adapter). In the two small RNA types adapters are ligated to the fragment, so read starts are fragment ends rather than crosslink sites. Do not use a preset for a library that was made with UMIs.",
+                    "type": "string",
+                    "valid": ["none", "smarter_smrna", "nebnext_smallrna", "truseq_smallrna"],
+                    "default": "none"
+                },
+                "dedup_mode": {
+                    "name": "Deduplication mode",
+                    "description": "How PCR duplicates are removed. 'umi' uses the UMI and mapping position. 'sequence' collapses identical trimmed reads before alignment, for libraries made without UMIs. If empty, the library type decides, and without one 'umi' is used.",
+                    "type": "string",
+                    "valid": ["", "umi", "sequence"],
+                    "default": ""
                 },
                 "move_umi_to_header": {
                     "name": "Extract UMI to header",
@@ -358,7 +372,7 @@
                 },
                 "trimgalore_params": {
                     "name": "Trim Galore! parameters",
-                    "description": "Parameters for Trim Galore! We reccomend to include the default params along with any new ones you add: '--fastqc --length 10 -q 20'",
+                    "description": "Parameters for Trim Galore! We reccomend to include the default params along with any new ones you add: '--fastqc --length 10 -q 20'. This replaces the trimming set by the library type.",
                     "type": "string"
                 }
             }
