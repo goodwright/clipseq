@@ -54,6 +54,7 @@ nextflow_pipeline {
             params {
                 outdir = "$outputDir"
                 m6a_mode = true
+                samplesheet = './tests/data/samplesheets/small-single-sample-se.csv'
                 library_type = "nebnext_smallrna"
                 trimgalore_params = "--fastqc --length 10 -q 20" // the test reads are not of this type
                 m6a_cims_min_count = 1
@@ -64,7 +65,7 @@ nextflow_pipeline {
         then {
             assert workflow.success
             def offsets = new File("$outputDir/05_peak_calling/m6a/m6a_offsets.tsv").readLines().drop(1)
-            assert offsets == ["sample_1_R1\tNA\toff", "sample_2_R1\tNA\toff"]
+            assert offsets == ["sample_1_R1\tNA\toff"]
         }
     }
 

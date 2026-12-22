@@ -27,7 +27,7 @@ jobs:
 
       - name: Run Python tests in the container the pipeline uses
         run: |
-          docker run --rm -v ${GITHUB_WORKSPACE}:/repo -w /repo biocontainers/umi_tools:1.1.4--py38hbff2b2d_1 \
+          docker run --rm -v ${GITHUB_WORKSPACE}:/repo -w /repo quay.io/biocontainers/umi_tools:1.1.4--py38hbff2b2d_1 \
             python -m unittest discover -s tests/python -v
 
   nf_test:
