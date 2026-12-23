@@ -36,7 +36,7 @@ process PEKA {
     # there will be an error. Touching the file first avoids that.
     touch $fai
     mkdir tmp
-    TMPDIR=\$(pwd)/tmp peka \
+    TMPDIR=\$(pwd)/tmp peka_fast.py \
         -i $peaks \
         -x $crosslinks \
         -g $fasta \

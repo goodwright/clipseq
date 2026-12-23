@@ -152,6 +152,7 @@ def main(process_name):
     xlinks_files = sorted(["xlinks/" + f for f in os.listdir("xlinks") if f.endswith(".bed")])
 
     xlinks = dict((key, []) for key in ["exp", "total_xlinks", "total_xlinksites", "ratio"])
+    xlinks_totals = {}
 
     for xlinks_file in xlinks_files:
         xlinks_df = read_bed(xlinks_file)
@@ -159,7 +160,7 @@ def main(process_name):
         exp = re.sub(".bed", "", os.path.basename(xlinks_file))
         total_xlinks = xlinks_df["score"].sum()
         total_xlinksites = xlinks_df.shape[0]
-        ratio = total_xlinks / total_xlinksites
+        xlinks_totals[xlinks_file] = (total_xlinks, total_xlinksites)
 
         xlinks["exp"].append(exp)
         xlinks["total_xlinks"].append(total_xlinks)
@@ -182,7 +183,8 @@ def main(process_name):
     # Peaks
     # ==========
 
-    peakcallers = ["icount", "paraclu", "clippy"]
+    # iCount peaks can be switched off, then there is no icount folder
+    peakcallers = [pc for pc in ["icount", "paraclu", "clippy"] if os.path.isdir(pc)]
 
     # Crosslink file for each sample, used to match peak files to their own sample
     sample_xlinks = {re.sub(r"\.genome\.xl\.bed$", "", os.path.basename(f)): f for f in xlinks_files}
@@ -219,27 +221,24 @@ def main(process_name):
             peaks_df = read_bed(peak_file)
 
             exp = get_sample(os.path.basename(peak_file))
-            xlinks_df = read_bed(sample_xlinks[exp])
-            expanded_xlinks_df = xlinks_df.loc[xlinks_df.index.repeat(xlinks_df.score)].reset_index(drop=True)
+            xlinks_file = sample_xlinks[exp]
 
             # Get metrics
-            total_xlinks = xlinks_df["score"].sum()
-            total_xlinksites = xlinks_df.shape[0]
+            total_xlinks, total_xlinksites = xlinks_totals[xlinks_file]
             total_peaks = peaks_df.shape[0]
 
             total_peak_width = sum((peaks_df["end"] - peaks_df["start"]).tolist())
             mean_peak_width = round(np.mean((peaks_df["end"] - peaks_df["start"]).tolist()), 2)
             median_peak_width = np.median((peaks_df["end"] - peaks_df["start"]).tolist())
 
-            xlinks_bed = pbt.BedTool.from_dataframe(xlinks_df)
-            expanded_xlinks_bed = pbt.BedTool.from_dataframe(expanded_xlinks_df)
+            xlinks_bed = pbt.BedTool(xlinks_file)
             peaks_bed = pbt.BedTool.from_dataframe(peaks_df)
 
-            xlinks_in_peaks = peaks_bed.intersect(expanded_xlinks_bed, s=True, c=True)
-            xlinks_in_peaks = sum([int(c[-1]) for c in xlinks_in_peaks])
-
-            xlinksites_in_peaks = peaks_bed.intersect(xlinks_bed, s=True, c=True)
-            xlinksites_in_peaks = sum([int(c[-1]) for c in xlinksites_in_peaks])
+            # Number of peaks over each crosslink site. A site in two peaks counts twice
+            overlaps = xlinks_bed.intersect(peaks_bed, s=True, c=True)
+            overlaps_df = pd.read_table(overlaps.fn, header=None, usecols=[4, 6], names=["score", "peaks"])
+            xlinks_in_peaks = int((overlaps_df["score"] * overlaps_df["peaks"]).sum())
+            xlinksites_in_peaks = int(overlaps_df["peaks"].sum())
 
             if total_peak_width > 0:
                 peaks_xlinksite_coverage_percent = round((xlinksites_in_peaks / total_peak_width) * 100, 2)

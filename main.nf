@@ -619,7 +619,7 @@ workflow CLIPSEQ {
             ch_genome_crosslink_bed,
             ch_regions_resolved_gtf.collect{ it[1] },
             ch_seg_resolved_gtf.collect{ it[1] },
-            true
+            !params.skip_icount_peaks
         )
         ch_versions = ch_versions.mix(ICOUNT_ANALYSE.out.versions)
 
@@ -654,7 +654,7 @@ workflow CLIPSEQ {
             ch_star_log.collect{ it[1] },
             ch_umi_log.collect{ it[1] },
             ch_genome_crosslink_bed.collect{ it[1] },
-            ICOUNT_ANALYSE.out.bed_peaks.collect{ it[1] },
+            ICOUNT_ANALYSE.out.bed_peaks.collect{ it[1] }.ifEmpty([]),
             PARACLU_ANALYSE_GENOME.out.peaks.collect{ it[1] },
             CLIPPY_GENOME.out.peaks.collect{ it[1] }
         )
