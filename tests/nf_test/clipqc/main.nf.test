@@ -52,4 +52,28 @@ nextflow_pipeline {
             assert peaks.every { it[2] == xlinks[it[0]] }
         }
     }
+
+    test("skip_icount_peaks") {
+        when {
+            params {
+                outdir = "$outputDir"
+                samplesheet = './tests/data/samplesheets/small-single-sample-se.csv'
+                skip_icount_peaks = true
+            }
+        }
+
+        then {
+            assert workflow.success
+
+            def names = workflow.trace.tasks().collect { it.name }
+            assert !names.any { it.contains("ICOUNT_SIGXLS") || it.contains("ICOUNT_PEAKS") }
+            assert names.any { it.contains("ICOUNT_SUMMARY") }
+            assert names.any { it.contains("ICOUNT_RNAMAPS") }
+
+            // exp, peakcaller: the other two peak callers are still reported
+            def peaks = new File("$outputDir/06_reports/clipqc/peaks_metrics.tsv").readLines().drop(1).collect { it.split("\t") }
+            assert peaks.collect { it[1] } as Set == [ "paraclu", "clippy" ] as Set
+            assert path("$outputDir/06_reports/multiqc/multiqc_report.html").exists()
+        }
+    }
 }
