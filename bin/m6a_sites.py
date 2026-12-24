@@ -399,13 +399,17 @@ def read_cims(path):
         return {(r[0], int(r[1]), r[3]): (int(r[4]), int(r[5]), r[7]) for r in rows if r[8] == "1"}
 
 
-def combine(mutations, truncations, min_ct, max_ct_rate, min_truncations):
-    """Sites called by either signal, with the evidence from both."""
+def combine(mutations, truncations, min_ct, min_ct_rate, max_ct_rate, min_truncations):
+    """Sites called by either signal, with the evidence from both.
+
+    At high coverage a few mutated reads are expected without m6A, so the mutation rate has a minimum too.
+    """
     called = []
     for site in mutations.keys() | truncations.keys():
         ct, coverage, kmer = mutations.get(site, (0, 0, None))
         cits, kmer = truncations.get(site, (0, kmer))
-        by_ct = ct >= min_ct and not is_variant(ct, coverage, max_ct_rate)
+        enough = ct >= min_ct and share(ct, coverage) >= min_ct_rate
+        by_ct = enough and not is_variant(ct, coverage, max_ct_rate)
         by_cits = cits >= min_truncations
         if by_ct or by_cits:
             source = "both" if by_ct and by_cits else "cims" if by_ct else "cits"
@@ -436,7 +440,7 @@ def sites(args):
             contig, pos, strand = site
             print(contig, pos, pos + 1, strand, *truncations[site], sep="\t", file=out)
 
-    called = combine(mutations, truncations, args.min_ct, args.max_ct_rate, args.min_truncations)
+    called = combine(mutations, truncations, args.min_ct, args.min_ct_rate, args.max_ct_rate, args.min_truncations)
     called.sort(key=lambda row: by_position(row[0]))
     with open(f"{args.id}.m6a_sites.tsv", "w") as table, open(f"{args.id}.m6a_sites.bed", "w") as bed:
         print(*SITE_COLUMNS, sep="\t", file=table)
@@ -595,6 +599,7 @@ def parse_args(argv=None):
     p.add_argument("--crosslinks", required=True)
     p.add_argument("--offsets", required=True)
     p.add_argument("--min-ct", type=int, default=3)
+    p.add_argument("--min-ct-rate", type=float, default=0.01)
     p.add_argument("--max-ct-rate", type=float, default=0.5)
     p.add_argument("--min-truncations", type=int, default=5)
 

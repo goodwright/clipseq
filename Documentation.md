@@ -74,7 +74,7 @@ For libraries made with an m6A antibody, set `m6a_mode = true`. Supply read 1 on
 - **Mutations:** reads with a T instead of the C.
 - **Truncations:** reverse transcription stops, so reads start next to the C. How far the crosslink position is from the C depends on the protocol, so it is measured for each sample.
 
-A site is called from at least 3 mutations or at least 5 truncations. Change this with `m6a_cims_min_count` and `m6a_cits_min_count`. A position with 10 or more reads of which over half are mutated is not called from mutations, because it is probably a difference in the cells' DNA (`m6a_cims_max_rate`).
+A site is called from at least 3 mutations or at least 5 truncations. Change this with `m6a_cims_min_count` and `m6a_cits_min_count`. To be called from mutations, at least 1% of the reads at the position must also be mutated (`m6a_cims_min_rate`), because a few mutated reads are expected by chance where coverage is high. A position with 10 or more reads of which over half are mutated is not called from mutations, because it is probably a difference in the cells' DNA (`m6a_cims_max_rate`).
 
 `m6a_cits_offset` sets the distance from the crosslink position to the C:
 

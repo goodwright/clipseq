@@ -12,6 +12,7 @@ nextflow_pipeline {
                 m6a_mode = true
                 m6a_cits_offset = 1
                 m6a_cims_min_count = 1
+                m6a_cims_min_rate = 0
                 m6a_cits_min_count = 1
             }
         }

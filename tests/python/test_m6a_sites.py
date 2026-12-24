@@ -315,11 +315,21 @@ class TestSites(InTempDir):
 
     def test_dna_variants(self):
         site = ("chr1", 100, "+")
-        self.assertEqual(len(m6a.combine({site: (5, 10, "AAACA")}, {}, 3, 0.5, 5)), 1)
-        self.assertEqual(len(m6a.combine({site: (6, 10, "AAACA")}, {}, 3, 0.5, 5)), 0)
-        self.assertEqual(len(m6a.combine({site: (3, 3, "AAACA")}, {}, 3, 0.5, 5)), 1)  # too few reads to tell
+        self.assertEqual(len(m6a.combine({site: (5, 10, "AAACA")}, {}, 3, 0.01, 0.5, 5)), 1)
+        self.assertEqual(len(m6a.combine({site: (6, 10, "AAACA")}, {}, 3, 0.01, 0.5, 5)), 0)
+        self.assertEqual(len(m6a.combine({site: (3, 3, "AAACA")}, {}, 3, 0.01, 0.5, 5)), 1)  # too few reads to tell
         # Truncations are not affected
-        self.assertEqual(m6a.combine({site: (9, 10, "AAACA")}, {site: (5, "AAACA")}, 3, 0.5, 5)[0][-1], "cits")
+        self.assertEqual(m6a.combine({site: (9, 10, "AAACA")}, {site: (5, "AAACA")}, 3, 0.01, 0.5, 5)[0][-1], "cits")
+
+    def test_minimum_rate(self):
+        site = ("chr1", 100, "+")
+        self.assertEqual(len(m6a.combine({site: (3, 300, "AAACA")}, {}, 3, 0.01, 0.5, 5)), 1)  # exactly 1%
+        self.assertEqual(len(m6a.combine({site: (3, 301, "AAACA")}, {}, 3, 0.01, 0.5, 5)), 0)
+        self.assertEqual(len(m6a.combine({site: (3, 301, "AAACA")}, {}, 3, 0, 0.5, 5)), 1)
+        # Truncations are not affected
+        self.assertEqual(m6a.combine({site: (3, 301, "AAACA")}, {site: (5, "AAACA")}, 3, 0.01, 0.5, 5)[0][-1], "cits")
+        # The sites at 50 and 100 have rates of 0.4 and 0.5
+        self.assertEqual(self.call(1, "--min-ct-rate", "0.45")["49", "+"], ("cits", "4", "6"))
 
     def test_without_offset(self):
         self.assertEqual(set(self.call("NA")), {("49", "+"), ("99", "+")})
