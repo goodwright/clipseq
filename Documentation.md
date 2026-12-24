@@ -94,7 +94,7 @@ The results are in `05_peak_calling/m6a`, and the report has a table and a plot 
 | `*.m6a_cits.tsv.gz` | All truncations at DRACH motifs, at the position of the C                                                 |
 | `m6a_offsets.tsv`   | The distance used for each sample                                                                         |
 
-- Check "C>T enrichment" in the report before you use the sites. Around 1 means that the mutations are not at m6A. In our tests, miCLIP samples had 2.5 to 4.5 and METTL3 knockouts about 1.5.
+- Check "C>T enrichment" in the report before you use the sites. It is the share of mutations at DRACH motifs divided by the share expected by chance. Around 1 means that the mutations are not at m6A. In our tests, miCLIP samples had 2.5 to 4.5 and METTL3 knockouts about 1.5. Probable DNA differences (`m6a_cims_max_rate`, see above) are left out of the enrichment, because a single one can hold most of the mutations of a shallow library. They stay in `*.m6a_cims.tsv.gz`.
 - Sites are called for each sample on its own. Some sites are called without METTL3 too, so compare with a knockout where there is one. Use the two complete tables for this, because the site lists leave out positions below the thresholds.
 - Put all samples of a study in one run, so that knockouts can take the distance measured in the wild type.
 
