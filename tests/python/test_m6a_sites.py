@@ -176,6 +176,39 @@ class TestCims(InTempDir):
         two, _ = self.call("--threads", "2")
         self.assertEqual(one, two)
 
+    def test_enrichment_without_dna_variants(self):
+        # The motif C at 50 and the C at 60 are each other's background. The variant at 151 gets a C at 161
+        self.ref = self.ref[:161] + "G" + self.ref[162:]
+        self.write_fasta({"chr1": self.ref, "empty": "ACGT" * 20})
+        self.add(45, [(0, 30)], {50: "T"})
+        self.add(55, [(0, 30)], {60: "T"})
+        _, expected = self.call()
+        self.assertEqual((expected["ct_variant_positions"], expected["ct_variant_events"]), (0, 0))
+        self.assertEqual((expected["ct_drach_share"], expected["ct_background_share"]), (0.5, 0.5))
+
+        # A variant in the motif on the minus strand: all 20 reads have it
+        for _ in range(20):
+            self.add(140, [(0, 30)], {151: "A"}, flag=16)
+        table, summary = self.call()
+        self.assertEqual([table["151", "-"][k] for k in ("ct_count", "coverage", "rate", "drach")], ["20", "20", "1.0000", "1"])
+        self.assertEqual((summary["ct_events"], summary["ct_positions"]), (22, 3))
+        self.assertEqual((summary["ct_variant_events"], summary["ct_variant_positions"]), (20, 1))
+        for key in ("ct_drach_share", "ct_background_share"):
+            self.assertEqual(summary[key], expected[key], key)
+
+        # The threshold is the one used for the sites
+        _, summary = self.call("--max-ct-rate", "1")
+        self.assertEqual(summary["ct_variant_events"], 0)
+        self.assertAlmostEqual(summary["ct_drach_share"], 21 / 22)
+
+    def test_only_dna_variants(self):
+        for _ in range(10):
+            self.add(45, [(0, 30)], {50: "T"})
+        table, summary = self.call()
+        self.assertEqual(set(table), {("50", "+")})
+        self.assertEqual((summary["ct_events"], summary["ct_variant_events"]), (10, 10))
+        self.assertEqual((summary["ct_drach_share"], summary["ct_background_share"]), (0, 0))
+
 
 class TestOffset(InTempDir):
     def setUp(self):
@@ -282,11 +315,21 @@ class TestSites(InTempDir):
 
     def test_dna_variants(self):
         site = ("chr1", 100, "+")
-        self.assertEqual(len(m6a.combine({site: (5, 10, "AAACA")}, {}, 3, 0.5, 5)), 1)
-        self.assertEqual(len(m6a.combine({site: (6, 10, "AAACA")}, {}, 3, 0.5, 5)), 0)
-        self.assertEqual(len(m6a.combine({site: (3, 3, "AAACA")}, {}, 3, 0.5, 5)), 1)  # too few reads to tell
+        self.assertEqual(len(m6a.combine({site: (5, 10, "AAACA")}, {}, 3, 0.01, 0.5, 5)), 1)
+        self.assertEqual(len(m6a.combine({site: (6, 10, "AAACA")}, {}, 3, 0.01, 0.5, 5)), 0)
+        self.assertEqual(len(m6a.combine({site: (3, 3, "AAACA")}, {}, 3, 0.01, 0.5, 5)), 1)  # too few reads to tell
         # Truncations are not affected
-        self.assertEqual(m6a.combine({site: (9, 10, "AAACA")}, {site: (5, "AAACA")}, 3, 0.5, 5)[0][-1], "cits")
+        self.assertEqual(m6a.combine({site: (9, 10, "AAACA")}, {site: (5, "AAACA")}, 3, 0.01, 0.5, 5)[0][-1], "cits")
+
+    def test_minimum_rate(self):
+        site = ("chr1", 100, "+")
+        self.assertEqual(len(m6a.combine({site: (3, 300, "AAACA")}, {}, 3, 0.01, 0.5, 5)), 1)  # exactly 1%
+        self.assertEqual(len(m6a.combine({site: (3, 301, "AAACA")}, {}, 3, 0.01, 0.5, 5)), 0)
+        self.assertEqual(len(m6a.combine({site: (3, 301, "AAACA")}, {}, 3, 0, 0.5, 5)), 1)
+        # Truncations are not affected
+        self.assertEqual(m6a.combine({site: (3, 301, "AAACA")}, {site: (5, "AAACA")}, 3, 0.01, 0.5, 5)[0][-1], "cits")
+        # The sites at 50 and 100 have rates of 0.4 and 0.5
+        self.assertEqual(self.call(1, "--min-ct-rate", "0.45")["49", "+"], ("cits", "4", "6"))
 
     def test_without_offset(self):
         self.assertEqual(set(self.call("NA")), {("49", "+"), ("99", "+")})

@@ -92,6 +92,14 @@ def share(part, total):
     return part / total if total else 0.0
 
 
+def is_variant(ct, coverage, max_ct_rate):
+    """True for a likely DNA variant.
+
+    A C that is a T in the cells' DNA is mutated in most reads, also without METTL3.
+    """
+    return coverage >= RATE_MIN_COVERAGE and ct / coverage > max_ct_rate
+
+
 # ---------------------------------------------------------------- cims
 
 
@@ -115,7 +123,7 @@ def usable(read):
 
 def cims_contig(job):
     """Count C-to-T mutations on one contig, then the coverage of the mutated positions."""
-    bam_path, bai_path, fasta_path, fai_path, contig, min_read_pos, min_baseq = job
+    bam_path, bai_path, fasta_path, fai_path, contig, min_read_pos, min_baseq, max_ct_rate = job
     with open_fasta(fasta_path, fai_path) as fasta:
         ref = fasta.fetch(contig).upper()
     bam = pysam.AlignmentFile(bam_path, index_filename=bai_path)
@@ -176,6 +184,7 @@ def cims_contig(job):
                     i += 1
 
     rows, drach_events, bg_events, bg_c_events = [], 0, 0.0, 0.0
+    variant_positions = variant_events = 0
     if sites[False] or sites[True]:
         pos = np.array(sites[False] + sites[True], dtype=np.int64)
         minus = np.array([False] * len(sites[False]) + [True] * len(sites[True]))
@@ -184,8 +193,11 @@ def cims_contig(job):
         with open_fasta(fasta_path, fai_path) as fasta:
             seq_array = load_contig(fasta, contig)
         drach = is_drach_c(seq_array, pos, minus)
-        drach_events = int(count[drach].sum())
-        bg_events, bg_c_events = background_share_of_c(seq_array, pos, minus, count)
+        # One variant can hold most of the mutations of a shallow library, so the shares leave them out
+        variant = np.array([is_variant(n, c, max_ct_rate) for n, c in zip(count.tolist(), cover)], dtype=bool)
+        variant_positions, variant_events = int(variant.sum()), int(count[variant].sum())
+        drach_events = int(count[drach & ~variant].sum())
+        bg_events, bg_c_events = background_share_of_c(seq_array, pos[~variant], minus[~variant], count[~variant])
         strand = ["-" if m else "+" for m in minus]
         kmer = kmers(seq_array, pos, minus)
         rows = sorted(zip(pos.tolist(), strand, count.tolist(), cover, kmer, drach.astype(int).tolist()))
@@ -195,6 +207,8 @@ def cims_contig(job):
         drach=drach_events,
         background=bg_events,
         background_c=bg_c_events,
+        variant_positions=variant_positions,
+        variant_events=variant_events,
         read_pos=read_pos_hist,
     )
 
@@ -210,7 +224,10 @@ def cims(args):
         contigs = [s.contig for s in sorted(bam.get_index_statistics(), key=lambda s: -s.mapped) if s.mapped]
     order = {name: i for i, name in enumerate(bam.references)}
     bam.close()
-    jobs = [(args.bam, args.bai, args.fasta, args.fai, c, args.min_read_pos, args.min_baseq) for c in contigs]
+    jobs = [
+        (args.bam, args.bai, args.fasta, args.fai, c, args.min_read_pos, args.min_baseq, args.max_ct_rate)
+        for c in contigs
+    ]
     if args.threads > 1 and len(jobs) > 1:
         with multiprocessing.Pool(args.threads) as pool:
             results = pool.map(cims_contig, jobs, chunksize=1)
@@ -236,7 +253,10 @@ def cims(args):
         reads_ct_share=share(total["reads_ct"], total["reads"]),
         ct_events=events,
         ct_positions=positions,
-        ct_drach_share=share(total["drach"], events),
+        # Likely DNA variants: in the table and the two counts above, but not in the two shares below
+        ct_variant_positions=total["variant_positions"],
+        ct_variant_events=total["variant_events"],
+        ct_drach_share=share(total["drach"], events - total["variant_events"]),
         # Mutations are always at a C, so compare with how often a nearby C is in the motif
         ct_background_share=share(total["background"], total["background_c"]),
         ct_by_read_position={str(k): read_pos[k] for k in sorted(read_pos)},
@@ -379,17 +399,17 @@ def read_cims(path):
         return {(r[0], int(r[1]), r[3]): (int(r[4]), int(r[5]), r[7]) for r in rows if r[8] == "1"}
 
 
-def combine(mutations, truncations, min_ct, max_ct_rate, min_truncations):
+def combine(mutations, truncations, min_ct, min_ct_rate, max_ct_rate, min_truncations):
     """Sites called by either signal, with the evidence from both.
 
-    A C that is a T in the cells' DNA is mutated in most reads, also without METTL3.
+    At high coverage a few mutated reads are expected without m6A, so the mutation rate has a minimum too.
     """
     called = []
     for site in mutations.keys() | truncations.keys():
         ct, coverage, kmer = mutations.get(site, (0, 0, None))
         cits, kmer = truncations.get(site, (0, kmer))
-        variant = coverage >= RATE_MIN_COVERAGE and ct / coverage > max_ct_rate
-        by_ct = ct >= min_ct and not variant
+        enough = ct >= min_ct and share(ct, coverage) >= min_ct_rate
+        by_ct = enough and not is_variant(ct, coverage, max_ct_rate)
         by_cits = cits >= min_truncations
         if by_ct or by_cits:
             source = "both" if by_ct and by_cits else "cims" if by_ct else "cits"
@@ -420,7 +440,7 @@ def sites(args):
             contig, pos, strand = site
             print(contig, pos, pos + 1, strand, *truncations[site], sep="\t", file=out)
 
-    called = combine(mutations, truncations, args.min_ct, args.max_ct_rate, args.min_truncations)
+    called = combine(mutations, truncations, args.min_ct, args.min_ct_rate, args.max_ct_rate, args.min_truncations)
     called.sort(key=lambda row: by_position(row[0]))
     with open(f"{args.id}.m6a_sites.tsv", "w") as table, open(f"{args.id}.m6a_sites.bed", "w") as bed:
         print(*SITE_COLUMNS, sep="\t", file=table)
@@ -446,7 +466,7 @@ def sites(args):
 
 QC_COLUMNS = {
     "ct_events": ("C>T mutations", "C-to-T mutations in the deduplicated reads"),
-    "ct_drach_pct": ("C>T at motif %", "Share of the mutations that are in a DRACH motif"),
+    "ct_drach_pct": ("C>T at motif %", "Share of the mutations that are in a DRACH motif, without likely DNA variants"),
     "ct_background_pct": ("C>T background %", "Share of the Cs 10 nt either side that are in the motif"),
     "ct_enrichment": ("C>T enrichment", "Motif share divided by background. Around 1 means no m6A signal"),
     "offset": ("Offset", "Distance from crosslinks to the C of the motif that was used"),
@@ -561,6 +581,7 @@ def parse_args(argv=None):
     p.add_argument("--min-baseq", type=int, default=20)
     # The first two read bases are often non-templated
     p.add_argument("--min-read-pos", type=int, default=2)
+    p.add_argument("--max-ct-rate", type=float, default=0.5)
 
     p = command("offset", offset)
     p.add_argument("--crosslinks", required=True)
@@ -578,6 +599,7 @@ def parse_args(argv=None):
     p.add_argument("--crosslinks", required=True)
     p.add_argument("--offsets", required=True)
     p.add_argument("--min-ct", type=int, default=3)
+    p.add_argument("--min-ct-rate", type=float, default=0.01)
     p.add_argument("--max-ct-rate", type=float, default=0.5)
     p.add_argument("--min-truncations", type=int, default=5)
 
